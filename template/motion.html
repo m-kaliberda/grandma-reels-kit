@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<style>
+/*FONTS*/
+/* Режисовані картки (motion.py, 15.10.2026). Раскадровка — scenarios/<id>.motion.json: кожна картка й кожен
+   елемент прив'язані до слова озвучки. Склейки «в русі» з обох боків (left / zoom / burst / glitch), нічого не стоїть:
+   кожна картка повільно наїжджає й дрейфує, частинки, зерно. Бабуля — кадри анімації в <img>, рухається як елемент.
+   Детерміновано: жодного Math.random і годинника — кадр залежить лише від часу. */
+:root{--acc:#E91E96;--acc-d:#A8156A;--ink:#0A0A0A;--paper:#F5F3EF;--fg:#F5F5F5;--mute:#8d8580;--violet:#A736FF}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0A0A0A}
+body{font-family:'Montserrat',sans-serif;-webkit-font-smoothing:antialiased;color:var(--fg)}
+#stage{position:absolute;inset:0;overflow:hidden}
+.card{position:absolute;inset:0;overflow:hidden;visibility:hidden}
+.card .bgl{position:absolute;inset:0}
+.card.ink .bgl{background:radial-gradient(ellipse 85% 50% at 50% 42%,#2a1020 0%,#140a10 45%,#0A0A0A 80%)}
+.card.grid .bgl{background:#0A0A0A}
+.card.grid .bgl::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(233,30,150,.14) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(233,30,150,.14) 1px,transparent 1px);background-size:60px 60px;
+  -webkit-mask-image:radial-gradient(ellipse 70% 55% at 50% 45%,#000 30%,transparent 80%)}
+.card.paper .bgl{background:radial-gradient(ellipse 90% 60% at 50% 40%,#FFFDF9,#F5F3EF 55%,#E9E4DC)}
+.card.magenta .bgl{background:radial-gradient(ellipse 90% 60% at 50% 42%,#FF4DB4,#E91E96 45%,#A8156A 100%)}
+.cam,.pz{position:absolute;inset:0;transform-origin:50% 45%}
+.el{position:absolute;left:0;right:0}
+
+/* текст */
+.tx{text-align:center;text-transform:uppercase;font-weight:800;letter-spacing:-.035em;line-height:.98}
+.tx .ln{display:block;white-space:nowrap;width:max-content;margin:0 auto}   /* ширина за вмістом — інакше підгін міряв контейнер і стискав шрифт до нуля */
+.tx[style*="text-align: left"] .ln{margin:0}
+.tx .w{display:inline-block;white-space:nowrap;position:relative;margin:0 .09em;transform-origin:50% 60%}
+.tx .c{display:inline-block;transform-origin:50% 80%}
+.tx.cond{font-family:'Bebas Neue','Oswald';font-weight:700;letter-spacing:.005em;line-height:.92}
+.tx.mono{font-family:'JetBrains Mono';font-weight:500;text-transform:none;letter-spacing:0;line-height:1.25}
+.tx.note{font-family:'Caveat';font-weight:700;text-transform:none;letter-spacing:0;line-height:1;color:var(--violet)}
+.card.ink .tx,.card.grid .tx{color:var(--fg)} .card.paper .tx{color:var(--ink)} .card.magenta .tx{color:#fff}
+.tx .acc{color:var(--acc)} .card.paper .tx .acc{color:var(--acc-d)} .card.magenta .tx .acc{color:var(--ink)}
+.card.magenta .tx.note{color:#fff} .card.paper .tx.note{color:var(--acc-d)}
+.tx .mute{color:var(--mute)} .card.magenta .tx .mute{color:rgba(255,255,255,.72)}
+.tx .plate{background:var(--ink);color:#fff;padding:.02em .14em 0;border-radius:.07em}
+.card.ink .tx .plate,.card.grid .tx .plate{background:var(--acc);color:#fff}
+.tx .glow{text-shadow:0 0 40px rgba(233,30,150,.6)}
+.tx .w.strike::after{content:"";position:absolute;left:-6%;right:-6%;top:46%;height:.12em;background:var(--acc);border-radius:.06em;
+  transform:rotate(-5deg) scaleX(var(--s,0));transform-origin:left center}
+.card.magenta .tx .w.strike::after{background:var(--ink)}
+
+/* інтерфейс */
+.ui{font-family:'Montserrat';text-transform:none;letter-spacing:0}
+.chat{left:90px;right:90px;display:flex;flex-direction:column;gap:22px}
+.msg{max-width:860px;padding:30px 40px;border-radius:48px;font-size:60px;font-weight:600;line-height:1.25;position:relative}
+.msg.them{align-self:flex-start;background:#2B2B30;color:#fff;border-bottom-left-radius:12px}
+.card.paper .msg.them{background:#fff;color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.msg.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:12px}
+.msg .who{display:block;font-size:30px;font-weight:700;opacity:.6;margin-bottom:6px}
+.msg .hl{background:#fff;color:var(--acc-d);padding:0 .18em;border-radius:.2em}
+.dots{display:inline-flex;gap:12px;padding:30px 36px;background:#2B2B30;border-radius:44px;border-bottom-left-radius:12px;align-self:flex-start}
+.dots i{width:18px;height:18px;border-radius:50%;background:#fff;display:block}
+.trk{left:110px;right:110px;background:#141416;border:2px solid rgba(255,255,255,.08);border-radius:40px;padding:40px 46px;
+  box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.trk .hd{font:600 34px 'JetBrains Mono';color:var(--mute);margin-bottom:26px;display:flex;justify-content:space-between}
+.trk .row{display:flex;justify-content:space-between;align-items:center;padding:24px 0;border-top:1px solid rgba(255,255,255,.08);font-size:50px}
+.trk .row .l{color:#bdb6b0;font-weight:500} .trk .row .v{font-weight:800;color:#fff}
+.trk .row .v.ok{color:#3ddc84} .trk .row .v.acc{color:var(--acc)}
+.days{left:70px;right:70px;display:flex;gap:16px;justify-content:center}
+.day{width:140px;height:180px;border-radius:26px;border:4px solid rgba(255,255,255,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font:800 64px 'Montserrat';color:rgba(255,255,255,.4)}
+.day small{font:600 24px 'JetBrains Mono';margin-top:6px;letter-spacing:.02em}
+.day.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.day.gone{background:#2B2B30;border-color:#2B2B30;color:rgba(255,255,255,.35)}
+.day.bad{background:#fff;border-color:#fff;color:#D7263D}
+.roll{text-align:center;font:800 520px/0.9 'Montserrat';letter-spacing:-.05em;color:var(--ink);height:470px;overflow:hidden}
+.roll .strip{display:block}
+.roll .strip span{display:block;height:470px}
+.ring{width:620px;height:620px;left:230px;right:auto}
+.ring svg{position:absolute;inset:0}
+.ring .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 190px 'Montserrat';letter-spacing:-.05em;color:#fff}
+.notif{left:60px;right:60px;background:rgba(30,30,34,.96);border-radius:36px;padding:30px 36px;display:flex;gap:26px;align-items:center;
+  box-shadow:0 30px 70px rgba(0,0,0,.35)}
+.notif .ic{width:96px;height:96px;border-radius:24px;background:var(--acc);flex:none;display:flex;align-items:center;justify-content:center;font:800 54px 'Montserrat';color:#fff}
+.notif .tt{font:700 36px 'Montserrat';color:#bdb6b0} .notif .bd{font:600 50px/1.25 'Montserrat';color:#fff;margin-top:4px}
+.cmt{left:90px;right:90px;background:#fff;border-radius:999px;padding:28px 30px 28px 48px;display:flex;align-items:center;gap:20px;
+  box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.cmt .lbl{font:600 36px 'Montserrat';color:#8d8580;flex:none}
+.cmt .val{font:800 64px 'Montserrat';color:var(--ink);flex:1;letter-spacing:-.02em}
+.cmt .caret{display:inline-block;width:6px;height:60px;background:var(--acc);vertical-align:-8px;margin-left:4px}
+.cmt .send{width:96px;height:96px;border-radius:50%;background:var(--acc);flex:none;display:flex;align-items:center;justify-content:center}
+.cal{width:520px;left:280px;right:auto;border-radius:34px;overflow:hidden;background:#fff;box-shadow:0 40px 90px rgba(0,0,0,.5);transform-origin:50% 0}
+.cal .m{background:var(--acc);color:#fff;font:800 58px 'Montserrat';text-align:center;padding:22px 0;letter-spacing:.04em}
+.cal .d{color:var(--ink);font:800 300px/1.05 'Montserrat';text-align:center;letter-spacing:-.05em}
+.stk{position:absolute;filter:drop-shadow(8px 10px 0 rgba(0,0,0,.25))}
+.badge{position:absolute;font:700 64px/1 'Bebas Neue','Oswald';text-transform:uppercase;padding:14px 26px 6px;border:6px solid #fff;
+  border-radius:14px;background:var(--acc);color:#fff;box-shadow:8px 8px 0 #000;white-space:nowrap}
+.badge.dark{background:var(--ink);border-color:var(--acc)}
+
+/* глобальний шар */
+#fx,#grain{position:absolute;inset:0;width:1080px;height:1920px;pointer-events:none}
+#grain{opacity:.5;mix-blend-mode:overlay}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 60% at 50% 45%,transparent 55%,rgba(0,0,0,.42) 100%)}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#bars{position:absolute;inset:0;pointer-events:none}
+#bars i{position:absolute;left:0;width:1080px;display:none}
+#gma{position:absolute;border-radius:50%;overflow:hidden;border:8px solid var(--acc);box-shadow:0 0 0 7px #0A0A0A,0 20px 50px rgba(0,0,0,.45);
+  background:#222;display:none;will-change:transform}
+#gma img{position:absolute;left:50%;top:0;width:150%;transform:translateX(-50%)}
+#gma.onmag{border-color:#fff;box-shadow:0 0 0 7px var(--ink),0 20px 50px rgba(0,0,0,.35)}
+.lock{position:absolute;left:64px;top:150px;font:800 44px 'Outfit','Montserrat';letter-spacing:-.02em;color:#fff;z-index:5}
+.lock .dot{color:var(--acc)}
+.lock.dark{color:var(--ink)} .lock.onmag .dot{color:var(--ink)}
+#prog{position:absolute;left:0;top:0;height:10px;width:1080px;background:rgba(255,255,255,.15)}
+#prog i{display:block;height:100%;background:var(--acc);transform-origin:left}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<canvas id="fx" width="1080" height="1920"></canvas>
+<div id="bars"></div>
+<div id="gma"><img id="gimg" alt=""></div>
+<div id="vig"></div>
+<canvas id="grain" width="540" height="960"></canvas>
+<div id="flash"></div>
+<div class="lock" id="lock"><span class="dot">.</span>grandma</div>
+<div id="prog"><i id="progi"></i></div>
+<script>
+const SB = window.SB, WORDS = window.WORDS, M = window.META;
+const TOTAL = M.total_ms;
+const wt = i => WORDS[Math.max(0, Math.min(WORDS.length - 1, i))].start;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const E = {
+  out3: p => 1 - Math.pow(1 - p, 3), out4: p => 1 - Math.pow(1 - p, 4), in4: p => p * p * p * p,
+  expo: p => p >= 1 ? 1 : 1 - Math.pow(2, -10 * p),
+  back: p => { const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); },
+};
+let seed = 1;
+const rndN = n => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const cues = [];
+const cue = (name, ms, gain = 1) => { if (ms >= 0 && ms < TOTAL + 500) cues.push([name, Math.round(ms), gain]); };
+
+// ---- розклад карток
+const cards = SB.cards.map((c, i) => ({...c, i, start: c.t ?? Math.max(0, wt(c.at) - (c.lead ?? 110))}));
+cards[0].start = 0;
+cards.forEach((c, i) => c.end = i + 1 < cards.length ? cards[i + 1].start : TOTAL);
+
+const stage = document.getElementById("stage");
+const SEAM = {   // in / out тривалості
+  left: {in: 360, out: 220}, zoom: {in: 420, out: 240}, burst: {in: 380, out: 220}, glitch: {in: 260, out: 180}, cut: {in: 0, out: 0}};
+
+// ---- токени «СЛОВО@індекс»: момент появи — слово озвучки; без @ — разом з попереднім
+function parseLine(line, lastAt) {
+  return line.split(/\s+/).filter(Boolean).map(tok => {
+    const m = tok.match(/^(.*)@(\d+)$/);
+    if (m) { lastAt = +m[2]; return {t: m[1], at: lastAt}; }
+    return {t: tok, at: lastAt, follow: true};
+  });
+}
+
+function buildText(el, card, host) {
+  const box = document.createElement("div");
+  box.className = "el tx " + (el.style || "");
+  let lastAt = card.at ?? 0, k = 0;
+  const words = [];
+  box.innerHTML = "";
+  (el.lines || []).forEach(line => {
+    const ln = document.createElement("span");
+    ln.className = "ln";
+    const toks = parseLine(line, lastAt);
+    toks.forEach(tok => {
+      lastAt = tok.at;
+      const w = document.createElement("span");
+      const clean = tok.t.replace(/_/g, " ");
+      w.className = "w" + ((el.acc || []).includes(clean) ? " acc" : "") + ((el.plate || []).includes(clean) ? " plate" : "")
+        + ((el.mute || []).includes(clean) ? " mute" : "") + ((el.glow || []).includes(clean) ? " glow" : "")
+        + (el.strike && el.strike[clean] !== undefined ? " strike" : "");
+      const chars = [...clean];
+      w.innerHTML = chars.map(ch => `<span class="c">${ch === " " ? "&nbsp;" : esc(ch)}</span>`).join("");
+      ln.appendChild(w); ln.appendChild(document.createTextNode(" "));
+      const t0 = (tok.at != null ? wt(tok.at) - 60 : card.start + 150) + (tok.follow ? 70 * (++k % 4) : 0) + (el.delay || 0);
+      words.push({w, chars: [...w.querySelectorAll(".c")], t0, fx: (el.fxw || {})[clean] || el.fx || "up", clean,
+                  strikeAt: el.strike && el.strike[clean] !== undefined ? wt(el.strike[clean]) + 330 : null});
+    });
+    box.appendChild(ln);
+  });
+  box.style.top = (el.y ?? 760) + "px";
+  if (el.align === "left") { box.style.textAlign = "left"; box.style.left = (el.x ?? 80) + "px"; }
+  host.appendChild(box);
+  // підгін: найширший рядок ≤ max (запас під наїзд камери ×1,08)
+  const max = el.max || 900;
+  let fs = el.size || 150;
+  box.style.fontSize = fs + "px";
+  for (let g = 0; g < 40; g++) {
+    const wide = Math.max(...[...box.querySelectorAll(".ln")].map(l => l.scrollWidth));
+    if (wide <= max) break;
+    fs = Math.floor(fs * Math.min(.97, max / wide));
+    box.style.fontSize = fs + "px";
+  }
+  (el.sizes || []).forEach((s, li) => { const ln = box.querySelectorAll(".ln")[li]; if (ln && s) ln.style.fontSize = Math.round(fs * s) + "px"; });
+  for (let g = 0; g < 20; g++) {   // збільшені рядки теж мають влізти
+    const lns = [...box.querySelectorAll(".ln")], bad = lns.filter(l => l.scrollWidth > max);
+    if (!bad.length) break;
+    bad.forEach(l => l.style.fontSize = Math.floor(parseFloat(getComputedStyle(l).fontSize) * max / l.scrollWidth * .98) + "px");
+  }
+  box.style.transform = `translateY(-50%)`;
+  words.forEach(w => {
+    if (w.fx === "slam") { cue("impact", w.t0, .9); card.hits.push(w.t0); }
+    if (w.fx === "type") w.chars.forEach((_, j) => j % 3 === 0 && cue("key", w.t0 + j * 22, .5));
+    if (w.strikeAt) cue("marker", w.strikeAt, 1);
+  });
+  return {kind: "text", box, words, el};
+}
+
+function charState(fx, p, j, n, w) {
+  const e = E.out4(clamp(p));
+  switch (fx) {
+    case "left": return {o: clamp(p * 3), t: `translateX(${(1 - e) * 180}px)`, f: (1 - e) * 10};
+    case "zoom": return {o: clamp(p * 3), t: `scale(${2.6 - 1.6 * E.expo(clamp(p))})`, f: (1 - e) * 16};
+    case "scatter": {
+      const rx = (rndN(j * 7 + w) - .5) * 900, ry = (rndN(j * 13 + w) - .5) * 700, rr = (rndN(j * 3 + w) - .5) * 180, rs = .3 + rndN(j + w) * 1.7;
+      return {o: clamp(p * 2.5), t: `translate(${rx * (1 - e)}px,${ry * (1 - e)}px) rotate(${rr * (1 - e)}deg) scale(${rs + (1 - rs) * e})`, f: (1 - e) * 8};
+    }
+    case "pop": return {o: clamp(p * 4), t: `scale(${E.back(clamp(p))})`, f: 0};
+    case "type": return {o: p > 0 ? 1 : 0, t: "none", f: 0};
+    default: return {o: clamp(p * 2.2), t: `translateY(${(1 - e) * 90}%) rotateX(${-80 * (1 - e)}deg)`, f: (1 - e) * 10};   // up
+  }
+}
+
+function updText(o, t) {
+  o.words.forEach((w, wi) => {
+    const rel = t - w.t0;
+    if (w.fx === "stretch" || w.fx === "slam") {
+      const p = clamp(rel / (w.fx === "slam" ? 200 : 300)), e = w.fx === "slam" ? E.expo(p) : E.out4(p);
+      w.w.style.opacity = rel < 0 ? 0 : clamp(p * 4);
+      w.w.style.transform = w.fx === "slam" ? `scale(${2.3 - 1.3 * e})` : `scale(${3 - 2 * e},${.4 + .6 * e})`;
+      w.w.style.filter = p < 1 ? `blur(${(1 - e) * (w.fx === "slam" ? 22 : 8)}px)` : "";
+      if (w.fx === "stretch" && o.el.wave && rel > 600) {   // «літери розтягуються» — хвиля після входу
+        w.chars.forEach((c, j) => { const q = Math.sin((rel - 600) / 260 - j * .45); c.style.transform = `scaleX(${1 + .3 * Math.max(0, q)})`; });
+      }
+    } else {
+      w.w.style.opacity = 1;
+      w.chars.forEach((c, j) => {
+        const d = w.fx === "type" ? 22 : 16;   // швидко: останнє слово картки має встигнути прочитатись до склейки
+        const st = charState(w.fx, (rel - j * d) / 280, j, w.chars.length, wi * 31);
+        c.style.opacity = rel - j * d < 0 ? 0 : st.o; c.style.transform = st.t; c.style.filter = st.f > .3 ? `blur(${st.f}px)` : "";
+      });
+    }
+    if (w.strikeAt != null) w.w.style.setProperty("--s", clamp((t - w.strikeAt) / 200));
+    if (w.w.classList.contains("glow") || w.w.classList.contains("acc")) {
+      if (rel > 400 && o.el.pulse) w.w.style.textShadow = `0 0 ${30 + 25 * (.5 + .5 * Math.sin(rel / 240))}px rgba(233,30,150,.55)`;
+    }
+  });
+}
+
+// ---- інтерфейсні елементи
+const B = {};
+B.chat = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el chat ui"; box.style.top = el.y + "px"; host.appendChild(box);
+  const items = el.msgs.map(m => {
+    const dots = m.typing != null ? Object.assign(document.createElement("div"), {className: "dots", innerHTML: "<i></i><i></i><i></i>"}) : null;
+    const msg = document.createElement("div"); msg.className = "msg " + m.from;
+    const words = m.text.split(" ");
+    msg.innerHTML = (m.who ? `<span class="who">${esc(m.who)}</span>` : "") + words.map(w => `<span class="mw">${esc(w)}</span>`).join(" ");
+    (m.hl || []).forEach(h => msg.querySelectorAll(".mw").forEach(s => { if (s.textContent.replace(/[.,!]/g, "") === h) s.classList.add("hl"); }));
+    if (dots) box.appendChild(dots);
+    box.appendChild(msg);
+    const t0 = wt(m.at), t1 = m.until != null ? wt(m.until) : t0 + 500;
+    cue(m.from === "them" ? "ping" : "swish", t0, m.from === "them" ? .8 : .5);
+    if (m.typed) words.forEach((_, j) => cue("key", t0 + (t1 - t0) * j / words.length, .45));
+    return {dots, msg, mw: [...msg.querySelectorAll(".mw")], t0, t1, typingAt: m.typing != null ? wt(m.typing) : null, typed: m.typed};
+  });
+  return {kind: "chat", items, upd(t) {
+    items.forEach(it => {
+      if (it.dots) { const on = t >= it.typingAt && t < it.t0; it.dots.style.display = on ? "inline-flex" : "none";
+        [...it.dots.children].forEach((d, j) => d.style.transform = `translateY(${-10 * Math.max(0, Math.sin(t / 130 - j * .9))}px)`); }
+      const p = clamp((t - it.t0) / 360), e = E.back(p);
+      it.msg.style.display = t >= it.t0 ? "" : "none";
+      it.msg.style.transform = `scale(${.6 + .4 * e}) translateY(${(1 - E.out3(p)) * 40}px)`;
+      it.msg.style.transformOrigin = it.msg.classList.contains("me") ? "100% 100%" : "0 100%";
+      const n = it.typed ? Math.floor(clamp((t - it.t0) / Math.max(1, it.t1 - it.t0)) * it.mw.length + .999) : it.mw.length;
+      it.mw.forEach((s, j) => s.style.opacity = j < n ? 1 : 0);
+    });
+  }};
+};
+B.track = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el trk ui"; box.style.top = el.y + "px";
+  box.innerHTML = `<div class="hd"><span>${esc(el.head)}</span><span>${esc(el.num)}</span></div>` +
+    el.rows.map(r => `<div class="row"><span class="l">${esc(r.label)}</span><span class="v ${r.kind || ""}">${esc(r.value)}</span></div>`).join("");
+  host.appendChild(box);
+  const rows = [...box.querySelectorAll(".row")], ts = el.rows.map(r => wt(r.at));
+  ts.forEach(t => cue("pop", t, .5));
+  const tin = wt(el.at);
+  cue("swish", tin, .6);
+  return {upd(t) {
+    const p = clamp((t - tin) / 480), e = E.out4(p);
+    box.style.opacity = t < tin ? 0 : 1;
+    box.style.transform = `translateY(${(1 - e) * 500}px) rotate(${(1 - e) * 6}deg)`;
+    rows.forEach((r, j) => { const q = clamp((t - ts[j]) / 300); r.style.opacity = q; r.querySelector(".v").style.transform = `translateX(${(1 - E.out4(q)) * 60}px)`; });
+  }};
+};
+B.days = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el days ui"; box.style.top = el.y + "px";
+  const n = el.n || 5;
+  box.innerHTML = Array.from({length: n}, (_, k) => `<div class="day">${k + 1}<small>${esc(el.small || "ДЕНЬ")}</small></div>`).join("") +
+    (el.extra ? `<div class="day x">${esc(el.extra.label)}<small>${esc(el.extra.text)}</small></div>` : "");
+  host.appendChild(box);
+  const ds = [...box.querySelectorAll(".day")], t0 = wt(el.from), t1 = wt(el.to);
+  const tx = el.extra ? wt(el.extra.at) : null;
+  for (let k = 0; k < n; k++) cue("pop", t0 + (t1 - t0) * k / n, .35);
+  if (tx != null) cue("error", tx, .8);
+  return {upd(t) {
+    ds.forEach((d, k) => {
+      if (d.classList.contains("x")) {
+        const p = clamp((t - tx) / 300); d.style.opacity = p; d.className = "day x bad";
+        d.style.transform = `scale(${.5 + .5 * E.back(p)}) rotate(${(1 - p) * -12}deg)`; return;
+      }
+      const tk = t0 + (t1 - t0) * k / n, on = t >= tk;
+      d.className = "day" + (tx != null && t >= tx ? " gone" : on ? " on" : "");
+      const p = clamp((t - tk) / 220); d.style.transform = on ? `scale(${1 + .12 * Math.sin(p * Math.PI)})` : "";
+      const pin = clamp((t - card.start - k * 50) / 300); d.style.opacity = pin;
+    });
+  }};
+};
+B.roll = (el, card, host) => {   // цифри прокручуються: 7 → 6 → 5
+  const box = document.createElement("div"); box.className = "el roll"; box.style.top = el.y + "px";
+  const seq = []; for (let v = el.from; el.from > el.to ? v >= el.to : v <= el.to; v += el.from > el.to ? -1 : 1) seq.push(v);
+  box.innerHTML = `<span class="strip">${seq.map(v => `<span>${v}</span>`).join("")}</span>`;
+  host.appendChild(box);
+  const strip = box.querySelector(".strip"), t0 = wt(el.at), t1 = el.until != null ? wt(el.until) : t0 + 500;
+  seq.forEach((_, k) => k && cue("key", t0 + (t1 - t0) * k / (seq.length - 1), .6));
+  return {upd(t) {
+    const p = E.out4(clamp((t - t0) / Math.max(1, t1 - t0)));
+    strip.style.transform = `translateY(${-p * (seq.length - 1) * 470}px)`;
+    box.style.opacity = clamp((t - card.start) / 200);
+  }};
+};
+B.ring = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el ring"; box.style.top = el.y + "px";
+  const r = 270, C = 2 * Math.PI * r;
+  box.innerHTML = `<svg viewBox="0 0 620 620"><circle cx="310" cy="310" r="${r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="44"/>
+    <circle class="arc" cx="310" cy="310" r="${r}" fill="none" stroke="#E91E96" stroke-width="44" stroke-linecap="butt"
+      stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 310 310)"/>
+    <circle class="gap" cx="310" cy="310" r="${r}" fill="none" stroke="#fff" stroke-width="56" stroke-dasharray="0 ${C}" transform="rotate(-90 310 310)" opacity="0"/></svg>
+    <div class="num">0%</div>`;
+  host.appendChild(box);
+  const arc = box.querySelector(".arc"), gap = box.querySelector(".gap"), num = box.querySelector(".num");
+  const t0 = wt(el.at), t1 = wt(el.until), tg = el.gap_at != null ? wt(el.gap_at) : null;
+  for (let k = 0; k < 8; k++) cue("key", t0 + (t1 - t0) * k / 8, .35);
+  return {upd(t) {
+    const p = E.out3(clamp((t - t0) / Math.max(1, t1 - t0))), v = Math.round(el.to * p);
+    arc.setAttribute("stroke-dashoffset", C * (1 - v / 100));
+    num.textContent = v + "%";
+    box.style.opacity = clamp((t - card.start) / 200);
+    box.style.transform = `rotate(${(1 - E.out3(clamp((t - card.start) / 600))) * -30}deg)`;
+    if (tg != null && t >= tg) {   // залишок 3 % світиться
+      const q = .5 + .5 * Math.sin((t - tg) / 160);
+      gap.setAttribute("opacity", .55 + .45 * q);
+      gap.setAttribute("stroke-dasharray", `${C * (100 - el.to) / 100} ${C}`);
+      gap.setAttribute("stroke-dashoffset", -C * el.to / 100);
+    }
+  }};
+};
+B.notif = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el notif ui"; box.style.top = el.y + "px";
+  box.innerHTML = `<div class="ic">${esc(el.icon || "✉")}</div><div><div class="tt">${esc(el.title)}</div><div class="bd">${esc(el.text)}</div></div>`;
+  host.appendChild(box);
+  const t0 = wt(el.at); cue("ping", t0, .9);
+  return {upd(t) { const p = clamp((t - t0) / 420); box.style.opacity = t < t0 ? 0 : 1;
+    box.style.transform = `translateY(${(1 - E.back(p)) * -260}px)`; }};
+};
+B.comment = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el cmt ui"; box.style.top = el.y + "px";
+  box.innerHTML = `<span class="lbl">${esc(el.label)}</span><span class="val"></span><span class="send"><svg width="44" height="44" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z" fill="#fff"/></svg></span>`;
+  host.appendChild(box);
+  const val = box.querySelector(".val"), send = box.querySelector(".send"), t0 = wt(el.at), t1 = t0 + (el.ms || 600), tin = wt(el.in ?? el.at) - 300;
+  [...el.text].forEach((_, j) => cue("key", t0 + (t1 - t0) * j / el.text.length, .7));
+  cue("pop", t1 + 200, .7);
+  return {upd(t) {
+    const n = Math.floor(clamp((t - t0) / (t1 - t0)) * el.text.length + (t >= t0 ? .999 : 0));
+    val.innerHTML = esc(el.text.slice(0, n)) + (Math.floor(t / 380) % 2 === 0 || n < el.text.length ? '<span class="caret"></span>' : "");
+    const p = clamp((t - tin) / 400); box.style.opacity = p; box.style.transform = `translateY(${(1 - E.out4(p)) * 120}px)`;
+    send.style.transform = t > t1 ? `scale(${1 + .1 * Math.sin((t - t1) / 140)})` : "";
+  }};
+};
+B.cal = (el, card, host) => {
+  const box = document.createElement("div"); box.className = "el cal"; box.style.top = el.y + "px";
+  box.innerHTML = `<div class="m">${esc(el.month)}</div><div class="d">${esc(el.day)}</div>`;
+  host.appendChild(box);
+  const t0 = wt(el.at); cue("swish", t0, .7);
+  return {upd(t) { const p = clamp((t - t0) / 520); box.style.opacity = t < t0 ? 0 : 1;
+    box.style.transform = `perspective(1400px) rotateX(${(1 - E.back(p)) * 95}deg)`; }};
+};
+B.sticker = (el, card, host) => {
+  const im = document.createElement("img"); im.className = "stk"; im.src = `${M.stickers}/${el.img}.png`;
+  Object.assign(im.style, {left: el.x + "px", top: el.y + "px", width: el.w + "px"});
+  host.appendChild(im);
+  const t0 = wt(el.at) + (el.delay || 0); cue("pop", t0, .7);
+  return {upd(t) { const p = clamp((t - t0) / 420), rel = t - t0;
+    im.style.opacity = t < t0 ? 0 : 1;
+    const bob = rel > 420 ? Math.sin(rel / 420 + el.x) * 8 : 0;
+    im.style.transform = el.fx === "drop" ? `translateY(${(1 - E.back(p)) * -700 + bob}px) rotate(${(el.rot || 0) + (1 - p) * 30}deg)`
+      : `translateY(${bob}px) scale(${E.back(p)}) rotate(${(el.rot || 0) + Math.sin(rel / 600) * 2}deg)`; }};
+};
+B.badge = (el, card, host) => {
+  const b = document.createElement("div"); b.className = "badge " + (el.dark ? "dark" : ""); b.textContent = el.text;
+  Object.assign(b.style, {left: el.x + "px", top: el.y + "px", fontSize: (el.size || 64) + "px"});
+  host.appendChild(b);
+  const t0 = wt(el.at) + (el.delay || 0); cue("pop", t0, .7);
+  return {upd(t) { const a = t - t0; b.style.opacity = a < 0 ? 0 : 1;
+    const sc = a < 360 ? (a / 360 < .6 ? 2.4 - 1.5 * a / 216 : .9 + .1 * (a / 360 - .6) / .4) : 1 + Math.sin(a / 500) * .025;
+    b.style.transform = `rotate(${(el.rot || -4) + (a > 360 ? Math.sin(a / 700) * 1.5 : 0)}deg) scale(${sc})`; }};
+};
+
+// ---- міні-сцени для ig-news-14 (Чорна п'ятниця, 16.10.2026)
+B.tag = (el, card, host) => {   // цінник на нитці, гойдається
+  const box = document.createElement("div");
+  Object.assign(box.style, {position: "absolute", left: el.x + "px", top: el.y + "px", transformOrigin: "50% 0"});
+  box.innerHTML = `<svg width="${el.w || 380}" height="${(el.w || 380) * 1.25}" viewBox="0 0 380 475">
+    <path d="M190 0 L190 70" stroke="#8d8580" stroke-width="5"/>
+    <path d="M110 70 H270 L330 140 V440 Q330 470 300 470 H80 Q50 470 50 440 V140 Z" fill="${el.color || "#E91E96"}"/>
+    <circle cx="190" cy="125" r="18" fill="#0A0A0A"/>
+    <text x="190" y="${el.text.length > 3 ? 325 : 340}" text-anchor="middle" font-family="Montserrat" font-weight="800"
+      font-size="${el.text.length > 4 ? 76 : el.text.length > 3 ? 92 : 130}" fill="#fff" letter-spacing="-3"
+      textLength="${el.text.length > 3 ? 240 : ""}" lengthAdjust="spacingAndGlyphs">${esc(el.text)}</text></svg>`;   // «−50%» вилазив за цінник (16.10)
+  host.appendChild(box);
+  const t0 = wt(el.at) + (el.delay || 0); cue("swish", t0, .6);
+  return {upd(t) { const r = t - t0; box.style.opacity = r < 0 ? 0 : 1;
+    const p = clamp(r / 500), sw = Math.sin(r / 260) * 14 * Math.exp(-Math.max(0, r) / 1400) + Math.sin(r / 900) * 3;
+    box.style.transform = `translateY(${(1 - E.back(p)) * -600}px) rotate(${sw}deg)`; }};
+};
+B.meter = (el, card, host) => {   // шкала «навчання»: набирає, може обнулитись
+  const box = document.createElement("div"); box.className = "el ui";
+  Object.assign(box.style, {top: el.y + "px", left: "90px", right: "90px"});
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:baseline;font:700 40px Montserrat;color:#bdb6b0;margin-bottom:22px">
+      <span>${esc(el.label)}</span><span class="n" style="font:800 80px Montserrat;color:#fff;letter-spacing:-.04em;white-space:nowrap"></span></div>
+    <div style="display:flex;gap:6px">${Array.from({length: 25}, () => `<i style="flex:1;height:70px;border-radius:10px;background:rgba(255,255,255,.1);display:block"></i>`).join("")}</div>
+    <div class="st" style="margin-top:22px;font:600 36px 'JetBrains Mono';color:#F5A623">● навчання</div>`;
+  host.appendChild(box);
+  const n = box.querySelector(".n"), cells = [...box.querySelectorAll("i")], st = box.querySelector(".st");
+  const t0 = wt(el.at), t1 = wt(el.until), tr = el.reset_at != null ? wt(el.reset_at) : null;
+  for (let k = 0; k < 10; k++) cue("key", t0 + (t1 - t0) * k / 10, .35);
+  if (tr != null) cue("error", tr, .9);
+  return {upd(t) {
+    let v = Math.round(el.to * E.out3(clamp((t - t0) / Math.max(1, t1 - t0))));
+    const reset = tr != null && t >= tr;
+    if (reset) v = Math.round(v * (1 - clamp((t - tr) / 260)));
+    n.textContent = `${v} / ${el.max || el.to}`;
+    cells.forEach((c, k) => { const on = k < v / (el.max || el.to) * 25;
+      c.style.background = on ? (reset ? "#D7263D" : "#E91E96") : "rgba(255,255,255,.1)"; });
+    st.textContent = reset ? "● навчання — заново" : "● навчання";
+    st.style.color = reset ? "#FF4D5E" : "#F5A623";
+    st.style.opacity = .6 + .4 * Math.sin(t / 200);
+    box.style.opacity = clamp((t - card.start) / 220);
+    box.style.transform = reset && t - tr < 260 ? `translateX(${Math.sin((t - tr) / 12) * 18}px)` : "";
+  }};
+};
+B.adsrow = (el, card, host) => {   // таблиця кампаній, як у кабінеті реклами
+  const box = document.createElement("div"); box.className = "el trk ui"; box.style.top = el.y + "px";
+  const pill = s => { const c = /обмеж/.test(s) ? "#FF4D5E" : /Навч/.test(s) ? "#F5A623" : "#3ddc84";
+    return `<span class="pill" style="display:inline-flex;align-items:center;gap:12px;font:700 34px Montserrat;color:${c}">
+      <i style="width:18px;height:18px;border-radius:50%;background:${c};display:block"></i>${esc(s)}</span>`; };
+  box.innerHTML = `<div class="hd"><span>${esc(el.head || "КАМПАНІЇ")}</span><span>статус показу</span></div>` +
+    el.rows.map(r => `<div class="row"><span class="l" style="color:#fff;font-weight:700">${esc(r.name)}</span>${pill(r.status)}</div>`).join("");
+  host.appendChild(box);
+  const rows = [...box.querySelectorAll(".row")], ts = el.rows.map(r => wt(r.at));
+  ts.forEach(t => cue("pop", t, .5));
+  return {upd(t) {
+    box.style.opacity = clamp((t - card.start) / 250);
+    box.style.transform = `translateY(${(1 - E.out4(clamp((t - card.start) / 450))) * 300}px)`;
+    rows.forEach((r, k) => { const q = clamp((t - ts[k]) / 280); r.style.opacity = q;
+      r.style.transform = `translateX(${(1 - E.out4(q)) * -80}px)`;
+      const hot = el.rows[k].hot && t >= ts[k];
+      r.style.background = hot ? `rgba(245,166,35,${.12 + .1 * Math.sin(t / 180)})` : ""; r.style.borderRadius = "18px";
+      r.style.padding = hot ? "24px 18px" : ""; });
+  }};
+};
+B.crowd = (el, card, host) => {   // реклама всіх магазинів сиплеться в одну стрічку
+  const box = document.createElement("div"); Object.assign(box.style, {position: "absolute", inset: 0});
+  host.appendChild(box);
+  const items = (el.labels || ["−40%", "SALE", "−50%", "ТІЛЬКИ СЬОГОДНІ", "−30%", "ХІТ", "−70%", "ЗНИЖКИ", "−25%", "BLACK"]).map((s, k) => {
+    const d = document.createElement("div");
+    const dark = k % 3 === 0;
+    Object.assign(d.style, {position: "absolute", left: (60 + rndN(k * 5) * 680) + "px", top: (el.y + rndN(k * 9) * (el.h || 600)) + "px",
+      padding: "20px 30px 12px", borderRadius: "18px", font: `700 ${60 + Math.round(rndN(k + 3) * 40)}px 'Bebas Neue','Oswald'`,
+      background: dark ? "#fff" : k % 3 === 1 ? "#E91E96" : "#1E1E22", color: dark ? "#0A0A0A" : "#fff",
+      border: "4px solid rgba(255,255,255,.85)", boxShadow: "8px 8px 0 #000", whiteSpace: "nowrap"});
+    d.textContent = s; box.appendChild(d);
+    const t0 = wt(el.at) + k * (el.step || 70); cue("pop", t0, .3);
+    return {d, t0, r: (rndN(k + 11) - .5) * 30};
+  });
+  return {upd(t) { items.forEach(it => { const p = clamp((t - it.t0) / 300); it.d.style.opacity = t < it.t0 ? 0 : 1;
+    it.d.style.transform = `scale(${E.back(p)}) rotate(${it.r + Math.sin((t - it.t0) / 300) * 2}deg)`; }); }};
+};
+B.timeline = (el, card, host) => {   // листопад: смуга навчання від запуску до Чорної п'ятниці
+  const box = document.createElement("div"); box.className = "el ui"; Object.assign(box.style, {top: el.y + "px", left: "70px", right: "70px", height: "330px"});
+  const x = d => (d - 1) / 29 * 100;
+  box.innerHTML = `<div style="position:absolute;left:0;right:0;top:150px;height:8px;background:rgba(255,255,255,.18);border-radius:4px"></div>
+    <div class="bar" style="position:absolute;top:134px;height:40px;border-radius:20px;background:linear-gradient(90deg,#F5A623,#E91E96);left:${x(el.from_day)}%;width:0"></div>
+    <div class="bl" style="position:absolute;top:186px;left:${x(el.from_day)}%;font:600 38px 'JetBrains Mono';color:#F5A623;white-space:nowrap">${esc(el.bar_label || "навчання")}</div>` +
+    el.marks.map(m => `<div class="mk" style="position:absolute;left:${x(m.day)}%;top:40px;transform:translateX(-50%);text-align:center">
+      <div style="font:800 56px Montserrat;color:${m.acc ? "#E91E96" : "#fff"};letter-spacing:-.03em">${esc(m.label)}</div>
+      <div style="width:6px;height:70px;margin:8px auto 0;background:${m.acc ? "#E91E96" : "#fff"}"></div>
+      <div style="font:600 36px 'JetBrains Mono';color:#bdb6b0;margin-top:70px;white-space:nowrap">${esc(m.sub || "")}</div></div>`).join("");
+  host.appendChild(box);
+  const mks = [...box.querySelectorAll(".mk")], bar = box.querySelector(".bar"), bl = box.querySelector(".bl");
+  const tm = el.marks.map(m => wt(m.at)), tb0 = wt(el.bar_at), tb1 = wt(el.bar_until);
+  tm.forEach(t => cue("pop", t, .6));
+  return {upd(t) {
+    box.style.opacity = clamp((t - card.start) / 220);
+    mks.forEach((m, k) => { const q = clamp((t - tm[k]) / 360); m.style.opacity = q; m.style.transform = `translateX(-50%) translateY(${(1 - E.back(q)) * -80}px)`; });
+    const q = E.out3(clamp((t - tb0) / Math.max(1, tb1 - tb0)));
+    bar.style.width = (x(el.to_day) - x(el.from_day)) * q + "%"; bl.style.opacity = q;
+  }};
+};
+B.toggle = (el, card, host) => {   // налаштування Google: сезонне коригування вмикається
+  const box = document.createElement("div"); box.className = "el trk ui"; box.style.top = el.y + "px";
+  box.innerHTML = `<div class="hd"><span>${esc(el.head)}</span><span>${esc(el.sub || "")}</span></div>
+    <div class="row"><span class="l" style="color:#fff;font-weight:700">${esc(el.label)}</span>
+      <span class="sw" style="width:150px;height:84px;border-radius:42px;background:#3a3a40;position:relative;display:block">
+        <i style="position:absolute;top:8px;left:8px;width:68px;height:68px;border-radius:50%;background:#fff;display:block"></i></span></div>
+    <div class="row"><span class="l">Дати</span><span class="v d" style="opacity:0">${esc(el.dates)}</span></div>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:18px"><span class="l">${esc(el.slider_label)}</span>
+      <span style="position:relative;height:16px;border-radius:8px;background:rgba(255,255,255,.12);display:block">
+        <b class="fill" style="position:absolute;left:0;top:0;bottom:0;width:0;border-radius:8px;background:#E91E96;display:block"></b>
+        <i class="knob" style="position:absolute;top:-22px;left:0;width:60px;height:60px;border-radius:50%;background:#fff;display:block;transform:translateX(-30px)"></i></span></div>`;
+  host.appendChild(box);
+  const sw = box.querySelector(".sw"), dot = sw.querySelector("i"), dates = box.querySelector(".d"),
+        fill = box.querySelector(".fill"), knob = box.querySelector(".knob");
+  const ton = wt(el.on_at), td = wt(el.dates_at), ts0 = wt(el.slide_at), ts1 = wt(el.slide_until);
+  cue("key", ton, .9); cue("pop", td, .5); cue("riser", ts0 - 200, .35);
+  return {upd(t) {
+    box.style.opacity = clamp((t - card.start) / 250);
+    box.style.transform = `translateY(${(1 - E.out4(clamp((t - card.start) / 450))) * 260}px)`;
+    const q = E.out4(clamp((t - ton) / 220));
+    sw.style.background = q > .5 ? "#E91E96" : "#3a3a40"; dot.style.left = (8 + 66 * q) + "px";
+    dates.style.opacity = clamp((t - td) / 250);
+    const s = E.out3(clamp((t - ts0) / Math.max(1, ts1 - ts0))) * (el.slide_to || .8);
+    fill.style.width = s * 100 + "%"; knob.style.left = s * 100 + "%";
+  }};
+};
+
+// ---- побудова карток — лише після завантаження шрифтів: інакше підгін міряв запасний шрифт і рядки вилазили за край
+const FONT_PROBES = ["800 100px Montserrat", "700 100px Montserrat", "600 100px Montserrat", "500 100px 'JetBrains Mono'",
+                     "700 100px 'Bebas Neue'", "700 100px Caveat", "800 100px Outfit"];
+window.READY = Promise.all(FONT_PROBES.map(f => document.fonts.load(f, "АБВҐЄІЇабвґєії 0123456789%«»"))).then(() => {
+cards.forEach(card => {
+  card.hits = [];
+  const el = document.createElement("div");
+  el.className = "card " + (card.bg || "ink");
+  el.innerHTML = `<div class="bgl"></div><div class="cam"><div class="pz"></div></div>`;
+  stage.appendChild(el);
+  card.el = el; card.cam = el.querySelector(".cam"); card.pz = el.querySelector(".pz");
+  el.style.visibility = "visible";
+  card.parts = (card.els || []).map(e => e.k === "text" ? buildText(e, card, card.pz) : B[e.k](e, card, card.pz));
+  el.style.visibility = "hidden";
+  const seam = card.seam || "left";
+  if (card.i > 0) {
+    if (seam === "left") cue("swish", card.start - 60, .8);
+    if (seam === "zoom") cue("whoosh", card.start - 120, .9);
+    if (seam === "burst") { cue("whoosh", card.start - 150, .8); cue("impact", card.start, 1); card.hits.push(card.start); }
+    if (seam === "glitch") cue("glitch", card.start - 40, .9);
+  }
+  if (card.riser) cue("riser", card.start - 1450, .7);
+});
+window.__cues = cues.sort((a, b) => a[1] - b[1]);
+window.__cards = cards.map(c => ({i: c.i, start: c.start, end: c.end, bg: c.bg}));
+});
+
+// ---- склейки «в русі» з обох боків
+function seamIn(s, p) {
+  const e4 = E.out4(p), ex = E.expo(p);
+  switch (s) {
+    case "left": return {t: `translateX(${(1 - e4) * 260}px)`, b: (1 - e4) * 12, o: .35 + .65 * e4};
+    case "zoom": return {t: `scale(${.72 + .28 * ex})`, b: (1 - ex) * 14, o: 1};
+    case "burst": return {t: `scale(${1.18 - .18 * e4})`, b: (1 - e4) * 10, o: 1};
+    case "glitch": return {t: `translateX(${(1 - e4) * -40}px)`, b: 0, o: 1};
+    default: return {t: "", b: 0, o: 1};
+  }
+}
+function seamOut(s, p) {
+  const i4 = E.in4(p);
+  switch (s) {
+    case "left": return {t: `translateX(${-260 * i4}px)`, b: 12 * i4};
+    case "zoom": return {t: `scale(${1 + .3 * i4})`, b: 14 * i4};
+    case "burst": return {t: `scale(${1 + .35 * i4})`, b: 18 * i4};
+    case "glitch": return {t: `translateX(${30 * i4}px)`, b: 4 * i4};
+    default: return {t: "", b: 0};
+  }
+}
+
+// ---- глобальний шар: частинки, промені, зерно, глітч-смуги
+const fx = document.getElementById("fx").getContext("2d");
+const grain = document.getElementById("grain").getContext("2d");
+const gFrames = [];
+for (let f = 0; f < 6; f++) {
+  const im = grain.createImageData(540, 960), d = im.data; let s = (f * 7919 + 104729) % 233280;
+  for (let p = 0; p < d.length; p += 4) { s = (s * 9301 + 49297) % 233280; d[p] = d[p + 1] = d[p + 2] = 128 + (s / 233280 - .5) * 100; d[p + 3] = 42; }
+  gFrames.push(im);
+}
+const bars = document.getElementById("bars");
+for (let k = 0; k < 7; k++) bars.appendChild(document.createElement("i"));
+const flash = document.getElementById("flash"), gma = document.getElementById("gma"), gimg = document.getElementById("gimg");
+const lock = document.getElementById("lock"), progi = document.getElementById("progi");
+const POS = {bl: {x: 60, y: 1235, d: 300}, tl: {x: 60, y: 290, d: 250}, tr: {x: 770, y: 300, d: 250}, mid: {x: 390, y: 1210, d: 300},
+             low: {x: 400, y: 1330, d: 280}, big: {x: 290, y: 1100, d: 500}};
+const gpos = c => c.gma && c.gma !== "off" ? (typeof c.gma === "string" ? POS[c.gma] : c.gma) : null;
+
+function drawFx(t, card) {
+  fx.clearRect(0, 0, 1080, 1920);
+  const paper = card.bg === "paper", mag = card.bg === "magenta";
+  for (let k = 0; k < 46; k++) {   // частинки дрейфують ліворуч і загортаються
+    const sp = 30 + rndN(k) * 60, x = ((rndN(k + 9) * 1180 - t / 1000 * sp) % 1180 + 1180) % 1180 - 50;
+    const y = rndN(k + 40) * 1920 + Math.sin(t / 900 + k) * 26, r = 2 + rndN(k + 70) * 4;
+    const a = .25 + .35 * (.5 + .5 * Math.sin(t / 400 + k * 2));
+    fx.fillStyle = paper ? `rgba(168,21,106,${a * .5})` : mag ? `rgba(255,255,255,${a * .6})` : `rgba(233,30,150,${a})`;
+    fx.beginPath(); fx.arc(x, y, r, 0, Math.PI * 2); fx.fill();
+  }
+  // промені після удару
+  const hit = card.hits.filter(h => t >= h && t < h + 520).pop();
+  if (hit !== undefined) {
+    const q = (t - hit) / 520;
+    fx.save(); fx.translate(540, 820);
+    for (let k = 0; k < 40; k++) {
+      const a = k / 40 * Math.PI * 2 + rndN(k) * .12, s = .4 + 1.5 * E.out3(q);
+      const r0 = (120 + rndN(k + 3) * 140) * s, r1 = r0 + (300 + rndN(k + 5) * 500) * s;
+      fx.strokeStyle = paper ? `rgba(168,21,106,${.5 * (1 - q)})` : `rgba(255,255,255,${.55 * (1 - q)})`;
+      fx.lineWidth = 3 + rndN(k + 8) * 6;
+      fx.beginPath(); fx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); fx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); fx.stroke();
+    }
+    fx.restore();
+  }
+}
+
+window.seek = async ms => {
+  await window.READY;
+  const t = ms;
+  const ci = cards.findIndex(c => t >= c.start && t < c.end);
+  const card = cards[ci < 0 ? cards.length - 1 : ci], next = cards[card.i + 1];
+  cards.forEach(c => c.el.style.visibility = c === card ? "visible" : "hidden");
+  const dur = card.end - card.start, rel = t - card.start;
+  const sIn = SEAM[card.i ? (card.seam || "left") : "cut"], sOut = next ? SEAM[next.seam || "left"] : SEAM.cut;
+  const inMs = Math.min(sIn.in, dur * .45), outMs = Math.min(sOut.out, dur * .3);
+  let tr = "", bl = 0, op = 1;
+  if (inMs && rel < inMs) { const s = seamIn(card.seam || "left", rel / inMs); tr += s.t; bl += s.b; op = s.o; }
+  if (next && outMs && t > card.end - outMs) { const s = seamOut(next.seam || "left", (t - (card.end - outMs)) / outMs); tr += " " + s.t; bl += s.b; }
+  card.cam.style.transform = tr; card.cam.style.filter = bl > .3 ? `blur(${bl}px)` : ""; card.cam.style.opacity = op;
+  // наїзд і дрейф — нічого не стоїть
+  const p = rel / Math.max(1, dur), push = card.push ?? .07;
+  card.pz.style.transform = `scale(${1 + push * p}) translateX(${-(card.drift ?? 30) * p}px)`;
+  card.parts.forEach(o => o.kind === "text" ? updText(o, t) : o.upd(t));
+  // тряска після ударів (згасає ~8 кадрів)
+  const hit = card.hits.filter(h => t >= h && t < h + 270).pop();
+  if (hit !== undefined) { const q = 1 - (t - hit) / 270, f = Math.floor(t / 33);
+    stage.style.transform = `translate(${(rndN(f) - .5) * 52 * q}px,${(rndN(f + 99) - .5) * 52 * q}px)`; } else stage.style.transform = "";
+  // спалах на «вибуху»
+  flash.style.opacity = card.i && card.seam === "burst" && rel < 400 ? .95 * (1 - rel / 400) : card.i === 0 && rel < 250 ? .9 * (1 - rel / 250) : 0;
+  // глітч: RGB-розщеплення і смуги
+  const gl = card.i && card.seam === "glitch" && rel < 260;
+  const f2 = Math.floor(t / 33);
+  stage.style.filter = gl ? `drop-shadow(${(rndN(f2) - .5) * 60}px 0 0 rgba(0,255,255,.7)) drop-shadow(${(rndN(f2 + 5) - .5) * 60}px 0 0 rgba(255,0,60,.7))` : "";
+  [...bars.children].forEach((b, k) => {
+    if (!gl) { b.style.display = "none"; return; }
+    b.style.display = rndN(f2 * 7 + k) > .45 ? "block" : "none";
+    b.style.top = Math.floor(rndN(f2 * 3 + k) * 1880) + "px"; b.style.height = (8 + rndN(f2 + k * 11) * 60) + "px";
+    b.style.background = ["#E91E96", "#00E5FF", "#F5F3EF"][k % 3];
+    b.style.transform = `translateX(${(rndN(f2 + k) - .5) * 200}px)`;
+  });
+  drawFx(t, card);
+  grain.putImageData(gFrames[Math.floor(t / 66) % gFrames.length], 0, 0);
+  lock.className = "lock" + (card.bg === "paper" ? " dark" : "") + (card.bg === "magenta" ? " onmag" : "");
+  progi.style.transform = `scaleX(${clamp(t / TOTAL)})`;
+  // бабуля: поява/зникнення між картками, позиція — з картки
+  const g = gpos(card), gn = next ? gpos(next) : g, gp = cards[card.i - 1] ? gpos(cards[card.i - 1]) : null;
+  if (!g) gma.style.display = "none";
+  else {
+    gma.style.display = "block";
+    gma.className = card.bg === "magenta" ? "onmag" : "";
+    Object.assign(gma.style, {left: g.x + "px", top: g.y + "px", width: g.d + "px", height: g.d + "px"});
+    const same = q => q && q.x === g.x && q.y === g.y && q.d === g.d;
+    let sc = 1;
+    if (!same(gp) && rel < 360) sc = E.back(clamp(rel / 360));
+    if (!same(gn) && t > card.end - 160) sc *= 1 - E.in4(clamp((t - (card.end - 160)) / 160));
+    gma.style.transform = `scale(${sc}) rotate(${Math.sin(t / 900) * 2}deg)`;
+    const fi = Math.min(M.gma_frames - 1, Math.round(t / 1000 * 30));
+    const src = `${M.gma_dir}/${String(fi).padStart(5, "0")}.jpg`;
+    if (gimg.getAttribute("src") !== src) { gimg.setAttribute("src", src); try { await gimg.decode(); } catch (e) {} }
+  }
+  return true;
+};
+</script>
+</body>
+</html>

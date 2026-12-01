@@ -6,3 +6,5 @@ clips/
 env.sh
 bin/
 .claude/
+.probe/
+probe-out.mp4

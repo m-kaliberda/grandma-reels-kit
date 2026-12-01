@@ -5,3 +5,4 @@ out/
 clips/
 env.sh
 bin/
+.claude/

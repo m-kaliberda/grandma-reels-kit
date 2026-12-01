@@ -78,14 +78,26 @@ def duration(path: Path) -> float:
     return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])
 
 
+def is_snap(path: str) -> bool:
+    """Snap-браузер (і обгортка chromium-browser на Ubuntu) не відкриває файлів поза $HOME."""
+    real = os.path.realpath(path)
+    if path.startswith("/snap/") or real.startswith("/snap/") or real == "/usr/bin/snap":
+        return True
+    try:
+        return b"/snap/" in Path(real).read_bytes()[:4096]
+    except OSError:
+        return False
+
+
 def find_browser() -> str | None:
     """Системний Chrome/Chromium, коли браузер Playwright не завантажити (CDN закритий у хмарі Claude)."""
     exe = os.environ.get("CHROME_PATH")
-    if exe and Path(exe).exists():
+    if exe and Path(exe).exists() and not is_snap(exe):
         return exe
     for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
-        if shutil.which(name):
-            return shutil.which(name)
+        path = shutil.which(name)
+        if path and not is_snap(path):
+            return path
     return None
 
 

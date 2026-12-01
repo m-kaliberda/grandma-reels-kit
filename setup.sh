@@ -32,8 +32,11 @@ command -v ffmpeg >/dev/null && ffmpeg -hide_banner -version | head -1 || { echo
 command -v ffprobe >/dev/null || echo "ffprobe немає — не страшно, набір обійдеться ffmpeg"
 
 say "Браузер для кадрів"
+# snap-браузер (і обгортка /usr/bin/chromium-browser на Ubuntu) не відкриває файлів поза $HOME — не годиться
+is_snap() { case "$1 $(readlink -f "$1")" in /snap/*|*" /snap/"*|*/usr/bin/snap) return 0;; esac; head -c 4096 "$1" 2>/dev/null | grep -aq "/snap/"; }
 CH=""
 for c in "${CHROME_PATH:-}" "$(command -v google-chrome || true)" "$(command -v google-chrome-stable || true)" "$(command -v chromium || true)" "$(command -v chromium-browser || true)"; do
+  is_snap "$c" && continue   # snap-браузер не бачить файлів у /tmp і поза $HOME
   if [ -n "$c" ] && [ -x "$c" ] && "$c" --headless=new --no-sandbox --dump-dom about:blank >/dev/null 2>&1; then CH=$c; break; fi
 done
 if [ -z "$CH" ]; then
@@ -42,7 +45,7 @@ if [ -z "$CH" ]; then
     as_root env PATH="$PATH" "$PY" -m playwright install-deps chromium >/dev/null 2>&1 || echo "увага: не всі системні бібліотеки браузера встановились"
   fi
   "$PY" -m playwright install chromium >/dev/null 2>&1 && echo "браузер Playwright завантажено" \
-    || { (as_root apt-get install -y -qq chromium) >/dev/null 2>&1; c=$(command -v chromium || true); [ -n "$c" ] && CH=$c; }
+    || { (as_root apt-get install -y -qq chromium) >/dev/null 2>&1; c=$(command -v chromium || true); [ -n "$c" ] && ! is_snap "$c" && CH=$c; }
 fi
 [ -n "$CH" ] && echo "системний браузер: $CH"
 

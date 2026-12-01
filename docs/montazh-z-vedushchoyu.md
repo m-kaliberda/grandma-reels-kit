@@ -2,8 +2,9 @@
 
 Користувачка знімає себе (дублі з iPhone/iPad), а ти монтуєш рілс для Instagram @grandma.agency: ріжеш паузи
 й невдалі дублі, ставиш субтитри, підкладаєш справжні документи й скриншоти новин, написи, звуки.
-> Чернетка 01.12.2026: встановлення Ghost Editor на Linux перевіряється; якщо крок 0 не пройде — скажи їй і змонтуй
-> простіше: ffmpeg (вирізати паузи за `silencedetect`, субтитри з тексту, накладання скриншотів).
+> Перевірено 01.12.2026 у чистому Ubuntu 24.04 з root (як хмара Code): налаштування ~10 хв, розпізнавання 18 с дубля ~2 хв,
+> рендер 18,7 с ролика ~1 хв 45 с на 4 ядрах. Якщо крок 0 у твоєму середовищі не проходить — скажи їй і змонтуй простіше:
+> ffmpeg (паузи за `silencedetect`, субтитри з тексту, накладання скриншотів).
 
 Інструмент — **Ghost Editor** (github.com/kurbaitaev/ghost-editor, MIT). Його `SKILL.md` — головна інструкція з
 монтажу; цей файл додає те, чого ми навчилися на своїх роликах (листопад 2026), і має перевагу над SKILL.md там,
@@ -13,15 +14,22 @@
 
 - Мережа середовища — **Full** (у налаштуваннях середовища Code). На Limited не скачаються звуки Mixkit,
   модель Whisper, B-roll і рендерер HyperFrames. Якщо мережа обмежена — скажи їй про це одним реченням.
-- Налаштування (раз на сесію, 5–10 хв; кожна нова сесія — з нуля):
+- Налаштування (раз на сесію, ~10 хв; кожна нова сесія — з нуля). Усе перевірено саме в такому порядку:
   ```bash
   export DEBIAN_FRONTEND=noninteractive PYTHONUTF8=1
-  apt-get update -qq && apt-get install -y -qq ffmpeg nodejs npm tesseract-ocr git python3-pip
+  apt-get -o Acquire::Retries=8 update -qq && apt-get -o Acquire::Retries=8 install -y -qq \
+    python3-pip git ffmpeg nodejs npm tesseract-ocr curl fonts-dejavu \
+    libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libatspi2.0-0 libxcomposite1 \
+    libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64
+  npm install -g -s n && n -q 22 && hash -r            # рендерер HyperFrames вимагає Node ≥ 22, Ubuntu дає 18
   pip install -q --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu
   pip install -q --break-system-packages openai-whisper numpy opencv-python-headless pillow
-  git clone -q https://github.com/kurbaitaev/ghost-editor ~/.claude/skills/ghost-editor
-  cd ~/.claude/skills/ghost-editor && bash scripts/doctor.sh && python3 scripts/library_restore.py
+  S=~/.claude/skills/ghost-editor
+  git clone -q https://github.com/kurbaitaev/ghost-editor $S
+  python3 $S/scripts/library_restore.py && bash $S/scripts/doctor.sh
   ```
+  `libnss3…libasound2t64` — бібліотеки для браузера рендерера (без них «Chrome cannot launch»).
+  Розпізнавання: `transcribe.py … --lang uk` (модель за замовчуванням; мала `base` плутає слова).
   Ghost Editor зроблений під Mac; на Linux іде шляхом, описаним у його `docs/INSTALL.md` для Windows
   (`python3`, звичайний Whisper замість MLX, tesseract замість macOS Vision). Що `doctor.sh` позначить як
   «лише Mac» (Фото, VideoToolbox, MLX) — пропускай, це не помилка.
@@ -65,7 +73,9 @@
 ## 3. Погодження і здача
 
 - Перед повільним рендером — аркуш погодження (SKILL.md, крок 6): покажи їй картинкою, правки за номером.
-- Готовий файл: `python3 tools/ig_check.py <файл>` з цього набору (вимоги Meta: H.264, 9:16, 30 к/с,
+- Готовий файл перепакуй без перекодування, бо рендер лишає edit list, який Meta не любить:
+  `ffmpeg -i reel.mp4 -c copy -movflags +faststart -use_editlist 0 reel-instagram.mp4`.
+- Перевір: `python3 tools/ig_check.py reel-instagram.mp4` з цього набору (вимоги Meta: H.264, 9:16, 30 к/с,
   AAC 48 кГц, moov на початку, без edit list) — має бути «ОК».
 - Дай їй файл так, щоб вона зберегла його в «Фото», і коротко: тривалість, які документи використано, з джерелами.
 - Кожну її правку смаку запиши (SKILL.md, крок 10), щоб наступний ролик її враховував.

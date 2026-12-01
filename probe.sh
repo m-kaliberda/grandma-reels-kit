@@ -11,7 +11,11 @@ line "система" "$(uname -sm), $(nproc) ядер, $(free -m 2>/dev/null | 
 line "користувач" "$(id -un) (root: $([ "$(id -u)" = 0 ] && echo так || echo ні); sudo без пароля: $(sudo -n true 2>/dev/null && echo так || echo ні))"
 line "python" "$(python3 --version 2>&1)"
 line "теки для файлів" "$(ls -d /mnt/user-data/* 2>/dev/null | tr '\n' ' ' || echo немає)"
-if [ -z "$V" ]; then V=$(ls -t /mnt/user-data/uploads/* 2>/dev/null | grep -iE '\.(mov|mp4|m4v)$' | head -1); fi
+if [ -z "$V" ]; then   # чат: /mnt/user-data/uploads; Code: шукаємо свіжі відео будь-де поза системою
+  V=$(find /mnt/user-data/uploads "$HOME" /tmp /workspace /home /root "$PWD/.." -maxdepth 6 -type f \
+        \( -iname '*.mov' -o -iname '*.mp4' -o -iname '*.m4v' \) -mmin -720 -size +100k 2>/dev/null \
+      | grep -v -e probe-out.mp4 -e '/\.probe/' | xargs -r ls -t 2>/dev/null | head -1)
+fi
 line "відео від користувачки" "${V:-не знайдено}"
 [ -n "$V" ] && [ -f "$V" ] && line "розмір відео" "$(du -h "$V" | cut -f1)"
 
